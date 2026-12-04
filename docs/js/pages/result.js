@@ -1,6 +1,6 @@
 import { api } from '../api.js?v=10';
 import { html, raw, toast, fmtDateTime, fmtDate, empty, QTYPE, withBusy } from '../ui.js';
-import { resultView, afterResult } from '../components/resultView.js';
+import { resultView, afterResult } from '../components/resultView.js?v=16';
 import { renderQrSvg } from './verify.js?v=10';
 
 export default async function (ctx) {

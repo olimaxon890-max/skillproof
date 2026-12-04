@@ -1,4 +1,4 @@
-import { api, session } from '../api.js?v=15';
+import { api, session } from '../api.js?v=16';
 import { html, toast, fmtDateTime } from '../ui.js';
 import { PAYMENT_CARD_NUMBER, PAYMENT_CARD_HOLDER, CONTACT_TELEGRAM, CONTACT_TELEGRAM_HANDLE } from '../config.js';
 
@@ -130,7 +130,7 @@ export default async function (ctx) {
               <ul class="list-unstyled small" style="line-height:2;">
                 <li><i class="bi bi-check-circle-fill text-success me-2"></i>Ochiq vakansiyalar bo'yicha test topshirish</li>
                 <li><i class="bi bi-check-circle-fill text-success me-2"></i>Umumiy ball va foiz ko'rsatkichini ko'rish</li>
-                <li><i class="bi bi-check-circle-fill text-success me-2"></i>Anti-Cheat himoyalangan imtihon muhiti</li>
+                <li><i class="bi bi-check-circle-fill text-success me-2"></i>Anti-Cheat va Veb-Kamera nazoratli imtihon muhiti</li>
                 <li class="text-muted"><i class="bi bi-lock-fill me-2"></i>Rasmiy QR-kodli Sertifikat va chuqur tahlil</li>
                 <li class="text-muted"><i class="bi bi-lock-fill me-2"></i>⭐ PRO nishoni va Intervyuga tayyorgarlik bazasi</li>
               </ul>
@@ -213,7 +213,7 @@ export default async function (ctx) {
               </p>
               <ul class="list-unstyled small" style="line-height:1.95;">
                 <li><i class="bi bi-check2-square text-violet me-2"></i><b>Yopiq Imtihon Sessiyalari:</b> guruh uchun maxsus kod yaratish, o'quvchilar <code>#/exam</code> orqali kiradi</li>
-                <li><i class="bi bi-check2-square text-violet me-2"></i><b>Anti-Cheat Nazorati:</b> imtihon vaqtida boshqa oynaga/tabga o'tilsa test avtomatik bloklanadi</li>
+                <li><i class="bi bi-check2-square text-violet me-2"></i><b>Anti-Cheat + Veb-Kamera Nazorati:</b> veb-kamera proctoring (kadr saqlash, kamerani yopishni bloklash) va boshqa oynaga o'tilsa avtomatik bloklash</li>
                 <li><i class="bi bi-check2-square text-violet me-2"></i><b>Guruh Reytingi va CSV (Excel):</b> barcha o'quvchilar natijalarini bir tugmada yuklab olish</li>
               </ul>
             </div>

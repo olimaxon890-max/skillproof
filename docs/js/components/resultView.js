@@ -32,12 +32,34 @@ export function drawTechChart(root, techScores) {
   else chart(c, { type: 'bar', data: { labels, datasets }, options: { scales: { y: { min: 0, max: 100 } }, plugins: { legend: { position: 'bottom' } } } });
 }
 
+export function proctoringCard(p) {
+  if (!p) return '';
+  const isCam = p.camera_mode === 'webcam_active' || p.camera_active;
+  const snaps = Array.isArray(p.snapshots) ? p.snapshots : [];
+  return html`<div class="card-sp card-pad mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+      <div class="card-title-sm mb-0"><i class="bi bi-camera-video-fill text-violet me-1"></i>Anti-Cheat & Veb-Kamera Nazorati</div>
+      ${isCam
+        ? html`<span class="badge-soft approved"><i class="bi bi-shield-check me-1"></i>Kamera nazoratida topshirildi (${snaps.length} kadr)</span>`
+        : html`<span class="badge-soft pending"><i class="bi bi-exclamation-triangle me-1"></i>Kamerasiz topshirildi (Ogohlantirish)</span>`}
+    </div>
+    <div class="small text-muted mb-2">${p.ended_reason || ''}</div>
+    ${snaps.length ? html`<div class="d-flex gap-2 flex-wrap mt-2">
+      ${snaps.map((s) => html`<div class="text-center" style="width:128px;">
+        <img src="${s.img}" alt="${s.label}" style="width:128px;height:96px;object-fit:cover;border-radius:10px;border:1px solid #e2e8f0;display:block;">
+        <div class="text-muted mt-1" style="font-size:.7rem;">${s.label} · ${s.time}</div>
+      </div>`)}
+    </div>` : ''}
+  </div>`;
+}
+
 export function resultView(r, extraTop = '') {
   return html`<div class="row g-4 mb-4"><div class="col-lg-8">${verdictBanner(r.verdict, r.summary)}</div>
     <div class="col-lg-4"><div class="card-sp card-pad d-flex align-items-center gap-3 h-100">${scoreRing(r.total_score, 110)}<div><div class="text-muted small">Umumiy bilim darajasi</div>
       <div class="small mt-1"><span class="text-success fw-bold">${r.correct}</span> to'g'ri · <span class="text-danger fw-bold">${r.wrong}</span> noto'g'ri</div>
       <div class="small">Amaliy topshiriq: <b>${r.practical_score == null ? '—' : r.practical_score + '%'}</b></div></div></div></div>
     ${extraTop}
+    ${proctoringCard(r.proctoring)}
     <div class="row g-4 mb-4"><div class="col-lg-7"><div class="card-sp card-pad h-100"><div class="card-title-sm">Texnologiyalar bo'yicha ball <span class="text-muted fw-normal small">(chiziq — talab)</span></div>${techBars(r.tech_scores)}</div></div>
     <div class="col-lg-5"><div class="card-sp card-pad h-100"><div class="card-title-sm">Bilim xaritasi</div><div class="chart-box"><canvas id="techChart"></canvas></div></div></div></div>
     ${lists(r)}`;

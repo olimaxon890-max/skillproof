@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { html, skeletonCards, toast, withBusy, fmtDateTime, avatar, statusBadge, DECISION, QTYPE, empty, esc } from '../ui.js';
 import { dash, pageHead } from '../components/layout.js';
-import { resultView, afterResult } from '../components/resultView.js';
+import { resultView, afterResult } from '../components/resultView.js?v=16';
 
 export default async function (ctx) {
   ctx.render(dash('company', html`${pageHead('Nomzod natijasi')}${skeletonCards(2, 'col-md-6')}`));

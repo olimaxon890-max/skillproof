@@ -37,7 +37,7 @@ function detect() {
 }
 
 async function callMock(method, path, body) {
-  const { handleMock } = await import('./mockBackend.js?v=15');
+  const { handleMock } = await import('./mockBackend.js?v=16');
   try {
     return await handleMock(method, path, body, session.user);
   } catch (e) {
