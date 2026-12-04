@@ -1,4 +1,4 @@
-import { render, logout } from './router.js?v=14';
+import { render, logout } from './router.js?v=15';
 
 window.addEventListener('hashchange', render);
 document.addEventListener('click', (e) => {

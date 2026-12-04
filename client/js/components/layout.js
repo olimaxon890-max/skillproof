@@ -1,6 +1,6 @@
 // Umumiy maket: navigatsiya, footer va dashboard qobig'i
 import { html, raw } from '../ui.js';
-import { session } from '../api.js?v=10';
+import { session } from '../api.js?v=15';
 
 const DASH_HOME = { candidate: '#/candidate', company: '#/company', admin: '#/admin' };
 export const dashHome = (role) => DASH_HOME[role] || '#/';

@@ -1,7 +1,7 @@
-import { api, session } from '../api.js?v=14';
+import { api, session } from '../api.js?v=15';
 import { html, toast, withBusy, formData } from '../ui.js';
-import { navigate } from '../router.js?v=14';
-import { dashHome } from '../components/layout.js?v=14';
+import { navigate } from '../router.js?v=15';
+import { dashHome } from '../components/layout.js?v=15';
 import { GOOGLE_CLIENT_ID } from '../config.js';
 
 const TEMP_EMAIL_DOMAINS = new Set([

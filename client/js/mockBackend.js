@@ -11,19 +11,52 @@ const VERDICTS = {
   no: 'Hozircha talabga mos emas',
 };
 
+function makeTxId(id) {
+  const hex = String(1000 + id * 73).padStart(4, '0');
+  const tail = String(37750000 + id * 913).slice(0, 8);
+  return `2bb29ef3-${hex}-5000-8000-11dd${tail}`;
+}
+
 function upgradeDb(db) {
-  if ((db.qbank_v || 0) >= 2) return db;
-  const have = new Set(db.questions.map((q) => q.text));
-  let id = Math.max(0, ...db.questions.map((q) => q.id)) + 1;
-  for (const q of QUESTION_BANK) {
-    const t = db.technologies.find((x) => x.name === q.tech);
-    if (!t || have.has(q.text)) continue;
-    db.questions.push({ ...q, id: id++, technology_id: t.id });
-    have.add(q.text);
+  let changed = false;
+  if ((db.qbank_v || 0) < 2) {
+    const have = new Set(db.questions.map((q) => q.text));
+    let id = Math.max(0, ...db.questions.map((q) => q.id)) + 1;
+    for (const q of QUESTION_BANK) {
+      const t = db.technologies.find((x) => x.name === q.tech);
+      if (!t || have.has(q.text)) continue;
+      db.questions.push({ ...q, id: id++, technology_id: t.id });
+      have.add(q.text);
+    }
+    for (const j of db.jobs) if (j.questions_per_tech === 3) { j.questions_per_tech = 5; j.duration_min = (j.duration_min || 25) + 10; }
+    db.qbank_v = 2;
+    changed = true;
   }
-  for (const j of db.jobs) if (j.questions_per_tech === 3) { j.questions_per_tech = 5; j.duration_min = (j.duration_min || 25) + 10; }
-  db.qbank_v = 2;
-  try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch {}
+  if (!db.kassa_settings) {
+    db.kassa_settings = {
+      card_number: '4463 0900 0675 4165',
+      card_holder: 'PAZLIDINOVA OLIMAXON',
+      telegram: 'https://t.me/atesstat',
+      webhook_url: 'https://skillprove.uz/api/payments/webhook',
+      events: {
+        payment_succeeded: true,
+        payment_waiting_for_capture: true,
+        payment_canceled: true,
+        refund_succeeded: true
+      }
+    };
+    changed = true;
+  }
+  if (Array.isArray(db.orders)) {
+    for (const o of db.orders) {
+      if (!o.tx_id) { o.tx_id = makeTxId(o.id); changed = true; }
+      if (!o.method) { o.method = o.status === 'active' ? 'card_kassa' : 'visa_p2p'; changed = true; }
+      if (!o.card_mask) { o.card_mask = o.method === 'card_kassa' ? '5555 55** **** 4444' : '4463 09** **** 4165'; changed = true; }
+    }
+  }
+  if (changed) {
+    try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch {}
+  }
   return db;
 }
 
@@ -465,13 +498,50 @@ export async function handleMock(method, rawPath, body, currentUser) {
     return { token: 'mock-jwt-' + nu.id, user: safeUser(nu) };
   }
 
-  // --- ORDERS / MONETIZATION FOUNDATION ---
+  // --- ORDERS / MONETIZATION & KASSA FOUNDATION ---
+  function applyOrderActivation(ord) {
+    ord.status = 'active';
+    ord.activated_at = new Date().toISOString();
+    const until = new Date(Date.now() + 86400000 * 30).toISOString().slice(0, 10);
+    let updatedUser = null;
+    if (ord.plan_key === 'pro' && ord.user_id) {
+      const targetU = db.users.find((x) => x.id === ord.user_id);
+      if (targetU) { targetU.is_pro = true; targetU.pro_until = until; updatedUser = safeUser(targetU); }
+    } else if (ord.plan_key === 'cert' && ord.user_id) {
+      const targetU = db.users.find((x) => x.id === ord.user_id);
+      if (targetU) {
+        targetU.unlocked_certs ??= [];
+        if (ord.attempt_id) targetU.unlocked_certs.push(ord.attempt_id);
+        else targetU.is_pro = true;
+        updatedUser = safeUser(targetU);
+      }
+    } else if (ord.plan_key === 'b2b-hr') {
+      const targetCo = db.companies.find((c) => c.id === (ord.company_id || 1));
+      if (targetCo) { targetCo.hr_vip = true; targetCo.hr_vip_until = until; }
+    } else if (ord.plan_key === 'b2b-edu') {
+      const targetCo = db.companies.find((c) => c.id === (ord.company_id || 1));
+      if (targetCo) { targetCo.exam_center = true; targetCo.exam_center_until = until; }
+    }
+    return updatedUser;
+  }
+
+  if (method === 'GET' && path === '/public/kassa-config') {
+    return db.kassa_settings;
+  }
+
   if (method === 'POST' && path === '/orders') {
     const id = Math.max(0, ...db.orders.map((o) => o.id)) + 1;
     const code = 'SP-' + (1040 + id);
+    const txId = makeTxId(id);
+    const payMethod = body.method === 'card_kassa' ? 'card_kassa' : 'visa_p2p';
+    const rawMask = String(body.card_mask || '').trim();
+    const cardMask = rawMask || (payMethod === 'card_kassa' ? '5555 55** **** 4444' : '4463 09** **** 4165');
+    const autoConfirm = payMethod === 'card_kassa' && db.kassa_settings?.events?.payment_succeeded !== false && !!db.kassa_settings?.webhook_url;
+
     const ord = {
       id,
       code,
+      tx_id: txId,
       user_id: u?.id || null,
       company_id: u?.company_id || null,
       plan_key: body.plan_key || 'pro',
@@ -479,14 +549,29 @@ export async function handleMock(method, rawPath, body, currentUser) {
       amount: body.amount || "49 000 so'm",
       contact: body.contact || (u ? `${u.first_name} ${u.last_name} (${u.email})` : 'Mijoz'),
       attempt_id: body.attempt_id ? +body.attempt_id : null,
+      method: payMethod,
+      card_mask: cardMask,
+      receipt_requested: !!body.receipt_requested,
+      webhook_event: autoConfirm ? 'payment.succeeded' : 'payment.waiting_for_capture',
       status: 'pending',
       created_at: new Date().toISOString(),
       activated_at: null
     };
+    let updatedUser = null;
+    if (autoConfirm) {
+      updatedUser = applyOrderActivation(ord);
+    }
     db.orders.unshift(ord);
-    db.activity.unshift({ action: 'order_create', details: `Yangi buyurtma ${code}: ${ord.plan_title}`, created_at: new Date().toISOString(), email: u?.email || ord.contact });
+    db.activity.unshift({
+      action: autoConfirm ? 'payment_succeeded' : 'order_create',
+      details: autoConfirm
+        ? `Kassa Webhook (payment.succeeded): ${code} (${ord.plan_title}) — ${ord.amount}`
+        : `Yangi to'lov so'rovi ${code} (${payMethod === 'visa_p2p' ? 'Visa P2P' : 'Kassa'}): ${ord.plan_title}`,
+      created_at: new Date().toISOString(),
+      email: u?.email || ord.contact
+    });
     saveDb(db);
-    return ord;
+    return { ...ord, user: updatedUser };
   }
   if (method === 'GET' && path === '/orders/my') {
     if (!u) return [];
@@ -823,37 +908,39 @@ export async function handleMock(method, rawPath, body, currentUser) {
 
   // --- ADMIN ---
   if (path.startsWith('/admin')) {
+    if (method === 'GET' && path === '/admin/kassa-settings') {
+      return db.kassa_settings;
+    }
+    if (method === 'PUT' && path === '/admin/kassa-settings') {
+      db.kassa_settings = {
+        ...db.kassa_settings,
+        ...body,
+        events: { ...(db.kassa_settings?.events || {}), ...(body.events || {}) }
+      };
+      db.activity.unshift({ action: 'kassa_settings', details: 'Kassa va HTTP-bildirishnoma (Webhook) sozlamalari yangilandi', created_at: new Date().toISOString(), email: 'admin@skillprove.uz' });
+      saveDb(db);
+      return db.kassa_settings;
+    }
     if (method === 'GET' && path === '/admin/orders') {
       return db.orders;
     }
-    if (method === 'POST' && (m = path.match(/^\/admin\/orders\/(\d+)\/(activate|reject)$/))) {
+    if (method === 'POST' && (m = path.match(/^\/admin\/orders\/(\d+)\/(activate|reject|refund)$/))) {
       const ord = db.orders.find((o) => o.id === +m[1]);
       if (!ord) throw new Error('Buyurtma topilmadi');
       if (m[2] === 'reject') {
         ord.status = 'rejected';
+        ord.webhook_event = 'payment.canceled';
         saveDb(db);
         return { ok: true, order: ord };
       }
-      ord.status = 'active';
-      ord.activated_at = new Date().toISOString();
-      const until = new Date(Date.now() + 86400000 * 30).toISOString().slice(0, 10);
-      if (ord.plan_key === 'pro' && ord.user_id) {
-        const targetU = db.users.find((x) => x.id === ord.user_id);
-        if (targetU) { targetU.is_pro = true; targetU.pro_until = until; }
-      } else if (ord.plan_key === 'cert' && ord.user_id) {
-        const targetU = db.users.find((x) => x.id === ord.user_id);
-        if (targetU) {
-          targetU.unlocked_certs ??= [];
-          if (ord.attempt_id) targetU.unlocked_certs.push(ord.attempt_id);
-          else targetU.is_pro = true;
-        }
-      } else if (ord.plan_key === 'b2b-hr') {
-        const targetCo = db.companies.find((c) => c.id === (ord.company_id || 1));
-        if (targetCo) { targetCo.hr_vip = true; targetCo.hr_vip_until = until; }
-      } else if (ord.plan_key === 'b2b-edu') {
-        const targetCo = db.companies.find((c) => c.id === (ord.company_id || 1));
-        if (targetCo) { targetCo.exam_center = true; targetCo.exam_center_until = until; }
+      if (m[2] === 'refund') {
+        ord.status = 'refunded';
+        ord.webhook_event = 'refund.succeeded';
+        saveDb(db);
+        return { ok: true, order: ord };
       }
+      ord.webhook_event = 'payment.succeeded';
+      applyOrderActivation(ord);
       db.activity.unshift({ action: 'order_activate', details: `Buyurtma ${ord.code} (${ord.plan_title}) 30 kunga faollashtirildi`, created_at: new Date().toISOString(), email: 'admin@skillprove.uz' });
       saveDb(db);
       return { ok: true, order: ord };
